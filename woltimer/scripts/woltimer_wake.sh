@@ -68,7 +68,10 @@ send_wol() {
     local name="$3"
     local trigger="$4"
 
-    [ -z "${iface}" ] && iface=$(dbus get woltimer_iface)
+    # 清理首尾空白，避免无效接口名或 MAC
+    mac=$(echo "${mac}" | tr -d ' \t\r\n')
+    iface=$(echo "${iface}" | tr -d ' \t\r\n')
+    [ -z "${iface}" ] && iface=$(dbus get woltimer_iface | tr -d ' \t\r\n')
     [ -z "${iface}" ] && iface="br0"
     [ -z "${name}" ] && name="未命名设备"
 
@@ -77,56 +80,133 @@ send_wol() {
         return 1
     fi
 
-    # 1. 优先使用系统自带 ether-wake
-    if command -v ether-wake >/dev/null 2>&1; then
-        if ether-wake -b -i "${iface}" "${mac}" >/dev/null 2>&1 || ether-wake -i "${iface}" "${mac}" >/dev/null 2>&1; then
-            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (ether-wake)"
-            return 0
+    local err_msg=""
+    local tried=""
+
+    # 1. 优先尝试 ether-wake（兼容绝对路径与 PATH）
+    local ew_bin=""
+    for p in ether-wake /usr/sbin/ether-wake /usr/bin/ether-wake /sbin/ether-wake /opt/sbin/ether-wake /opt/bin/ether-wake; do
+        if command -v "${p}" >/dev/null 2>&1; then
+            ew_bin=$(command -v "${p}")
+            break
+        elif [ -x "${p}" ]; then
+            ew_bin="${p}"
+            break
         fi
+    done
+
+    if [ -n "${ew_bin}" ]; then
+        tried="${tried} ${ew_bin}"
+        err_msg=$("${ew_bin}" -b -i "${iface}" "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (${ew_bin} -b)"
+            return 0
+        }
+        err_msg=$("${ew_bin}" -i "${iface}" "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (${ew_bin})"
+            return 0
+        }
+        err_msg=$("${ew_bin}" "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 发送唤醒包 (${ew_bin})"
+            return 0
+        }
     fi
 
-    # 2. 尝试 BusyBox 内置 ether-wake 小程序（部分固件未创建独立软链接）
+    # 2. 尝试无连字符的 etherwake（部分固件/Entware 命名）
+    local ew2_bin=""
+    for p in etherwake /usr/sbin/etherwake /usr/bin/etherwake /opt/bin/etherwake /opt/sbin/etherwake; do
+        if command -v "${p}" >/dev/null 2>&1; then
+            ew2_bin=$(command -v "${p}")
+            break
+        elif [ -x "${p}" ]; then
+            ew2_bin="${p}"
+            break
+        fi
+    done
+
+    if [ -n "${ew2_bin}" ]; then
+        tried="${tried} ${ew2_bin}"
+        err_msg=$("${ew2_bin}" -b -i "${iface}" "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (${ew2_bin})"
+            return 0
+        }
+        err_msg=$("${ew2_bin}" -i "${iface}" "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (${ew2_bin})"
+            return 0
+        }
+    fi
+
+    # 3. 尝试 BusyBox 内置 ether-wake 小程序
     if command -v busybox >/dev/null 2>&1 && busybox --list 2>/dev/null | grep -qx 'ether-wake'; then
-        if busybox ether-wake -b -i "${iface}" "${mac}" >/dev/null 2>&1 || busybox ether-wake -i "${iface}" "${mac}" >/dev/null 2>&1; then
+        tried="${tried} busybox:ether-wake"
+        err_msg=$(busybox ether-wake -b -i "${iface}" "${mac}" 2>&1) && {
             log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (busybox ether-wake)"
             return 0
-        fi
+        }
+        err_msg=$(busybox ether-wake -i "${iface}" "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${iface} 发送唤醒包 (busybox ether-wake)"
+            return 0
+        }
     fi
 
-    # 3. 尝试系统自带或 Entware 的 wol / wakelan 工具
+    # 4. 尝试 wol / wakelan
     local bcast
     bcast=$(get_broadcast_ip "${iface}")
 
     if command -v wol >/dev/null 2>&1; then
-        if wol -i "${bcast}" "${mac}" >/dev/null 2>&1 || wol "${mac}" >/dev/null 2>&1; then
+        tried="${tried} wol"
+        err_msg=$(wol -i "${bcast}" "${mac}" 2>&1) && {
             log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${bcast} 发送唤醒包 (wol)"
             return 0
-        fi
+        }
+        err_msg=$(wol "${mac}" 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 发送唤醒包 (wol)"
+            return 0
+        }
     fi
 
     if command -v wakelan >/dev/null 2>&1; then
-        if wakelan -b "${bcast}" -m "${mac}" >/dev/null 2>&1 || wakelan -m "${mac}" >/dev/null 2>&1; then
+        tried="${tried} wakelan"
+        err_msg=$(wakelan -b "${bcast}" -m "${mac}" 2>&1) && {
             log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${bcast} 发送唤醒包 (wakelan)"
             return 0
-        fi
+        }
     fi
 
-    # 4. 兜底方案：纯 Shell 构造 102 字节 UDP 魔术包，通过 socat 或 nc 发送至局域网广播地址:9
+    # 5. 兜底方案：纯 Shell 构造 102 字节 UDP 魔术包，通过 socat / nc / busybox nc 发送
     if command -v socat >/dev/null 2>&1; then
-        if build_magic_packet "${mac}" | socat - "UDP-DATAGRAM:${bcast}:9,broadcast" >/dev/null 2>&1; then
+        tried="${tried} socat"
+        err_msg=$(build_magic_packet "${mac}" | socat - "UDP-DATAGRAM:${bcast}:9,broadcast" 2>&1) && {
             log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${bcast}:9 发送唤醒包 (socat)"
             return 0
-        fi
+        }
     fi
 
     if command -v nc >/dev/null 2>&1; then
-        if build_magic_packet "${mac}" | nc -u -w 1 "${bcast}" 9 >/dev/null 2>&1; then
+        tried="${tried} nc"
+        err_msg=$(build_magic_packet "${mac}" | nc -u -w 1 "${bcast}" 9 2>&1) && {
             log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${bcast}:9 发送唤醒包 (nc)"
             return 0
-        fi
+        }
     fi
 
-    log_msg "[${trigger}] 失败：路由器未找到可用的唤醒工具 (ether-wake / busybox ether-wake / wol / socat / nc)"
+    if command -v busybox >/dev/null 2>&1 && busybox --list 2>/dev/null | grep -qx 'nc'; then
+        tried="${tried} busybox:nc"
+        err_msg=$(build_magic_packet "${mac}" | busybox nc -u -w 1 "${bcast}" 9 2>&1) && {
+            log_msg "[${trigger}] 成功：已向「${name}」(${mac}) 通过 ${bcast}:9 发送唤醒包 (busybox nc)"
+            return 0
+        }
+    fi
+
+    # 输出详细诊断信息，方便定位固件实际工具
+    local clean_err
+    clean_err=$(echo "${err_msg}" | tr '\r\n' ' ' | cut -c 1-160)
+    if [ -n "${tried}" ]; then
+        log_msg "[${trigger}] 失败：已尝试${tried} (接口=${iface}, 广播=${bcast})，错误：${clean_err:-未知错误}"
+    else
+        local found_bins
+        found_bins=$(find /bin /sbin /usr/bin /usr/sbin /koolshare/bin -name '*wake*' -o -name '*wol*' 2>/dev/null | tr '\n' ' ')
+        log_msg "[${trigger}] 失败：未找到唤醒工具 (接口=${iface})，固件内相关文件：${found_bins:-无}"
+    fi
     return 1
 }
 

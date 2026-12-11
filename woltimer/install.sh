@@ -7,7 +7,7 @@ MODEL=$(nvram get productid)
 module="woltimer"
 TITLE="定时唤醒"
 DESCRIPTION="定时向指定局域网设备发送 Wake-on-LAN 唤醒包"
-VERSION="1.0.2"
+VERSION="1.0.3"
 
 # 校验软件中心环境
 if [ ! -d "/koolshare" ]; then
