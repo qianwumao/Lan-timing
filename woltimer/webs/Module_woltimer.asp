@@ -546,8 +546,12 @@ function wakeNow(idx) {
     var postData = {
         "id": id,
         "method": "woltimer_config.sh",
-        "params": ["wake", r.mac, iface, utf8ToBase64(r.name)],
-        "fields": {}
+        "params": ["wake"],
+        "fields": {
+            "woltimer_wake_mac": r.mac,
+            "woltimer_wake_iface": iface,
+            "woltimer_wake_name_b64": utf8ToBase64(r.name)
+        }
     };
     $.ajax({
         url: "/_api/",

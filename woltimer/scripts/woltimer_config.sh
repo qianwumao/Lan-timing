@@ -180,10 +180,13 @@ restart)
         http_response "ok|${COUNT}"
         ;;
     wake)
-        MAC="$3"
-        IFACE="$4"
-        NAME_B64="$5"
-        if sh "${WAKE_SCRIPT}" manual "${MAC}" "${IFACE}" "${NAME_B64}"; then
+        MAC=$(dbus get woltimer_wake_mac)
+        IFACE=$(dbus get woltimer_wake_iface)
+        NAME_B64=$(dbus get woltimer_wake_name_b64)
+        OUT=$(sh "${WAKE_SCRIPT}" manual "${MAC}" "${IFACE}" "${NAME_B64}" 2>&1)
+        RC=$?
+        [ -n "${OUT}" ] && log_msg "[手动] 调试输出：${OUT}"
+        if [ "${RC}" = "0" ]; then
             http_response "ok"
         else
             http_response "fail"
