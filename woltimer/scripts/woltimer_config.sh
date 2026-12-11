@@ -1,7 +1,7 @@
 #!/bin/sh
 # 定时唤醒主控脚本：处理开机自启、定时任务同步及 WebUI API 请求
 
-export PATH=/koolshare/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/koolshare/bin:/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin
 source /koolshare/scripts/base.sh
 
 LOG_FILE="/tmp/woltimer.log"
@@ -183,7 +183,7 @@ restart)
         MAC=$(dbus get woltimer_wake_mac)
         IFACE=$(dbus get woltimer_wake_iface)
         NAME_B64=$(dbus get woltimer_wake_name_b64)
-        OUT=$(sh "${WAKE_SCRIPT}" manual "${MAC}" "${IFACE}" "${NAME_B64}" 2>&1)
+        OUT=$(/bin/sh "${WAKE_SCRIPT}" manual "${MAC}" "${IFACE}" "${NAME_B64}" 2>&1)
         RC=$?
         [ -n "${OUT}" ] && log_msg "[手动] 调试输出：${OUT}"
         if [ "${RC}" = "0" ]; then

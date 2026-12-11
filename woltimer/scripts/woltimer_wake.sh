@@ -4,7 +4,7 @@
 #   woltimer_wake.sh rule <rule_index>
 #   woltimer_wake.sh manual <MAC> [IFACE] [NAME_B64]
 
-export PATH=/koolshare/bin:/opt/sbin:/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/koolshare/bin:/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin
 source /koolshare/scripts/base.sh
 
 LOG_FILE="/tmp/woltimer.log"

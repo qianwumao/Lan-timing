@@ -7,7 +7,7 @@ MODEL=$(nvram get productid)
 module="woltimer"
 TITLE="定时唤醒"
 DESCRIPTION="定时向指定局域网设备发送 Wake-on-LAN 唤醒包"
-VERSION="1.0.4"
+VERSION="1.0.5"
 
 # 校验软件中心环境
 if [ ! -d "/koolshare" ]; then
@@ -20,7 +20,7 @@ echo_date "开始安装 ${TITLE} (${module}) v${VERSION} ..."
 # 若已安装旧版本，先清理定时任务
 if [ -f "/koolshare/scripts/woltimer_config.sh" ]; then
     echo_date "检测到已安装旧版本，正在保留配置并更新文件..."
-    sh /koolshare/scripts/woltimer_config.sh stop >/dev/null 2>&1
+    /bin/sh /koolshare/scripts/woltimer_config.sh stop >/dev/null 2>&1
 fi
 
 # 复制插件文件
@@ -51,7 +51,7 @@ dbus set softcenter_module_${module}_description="${DESCRIPTION}"
 
 # 如果原本已启用，则重新加载定时任务
 if [ "$(dbus get woltimer_enable)" = "1" ]; then
-    sh /koolshare/scripts/woltimer_config.sh start >/dev/null 2>&1
+    /bin/sh /koolshare/scripts/woltimer_config.sh start >/dev/null 2>&1
 fi
 
 # 清理离线安装临时目录

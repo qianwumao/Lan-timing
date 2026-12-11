@@ -8,7 +8,7 @@ echo_date "开始卸载定时唤醒 (${module}) 插件..."
 
 # 停止并清理所有定时任务
 if [ -f "/koolshare/scripts/woltimer_config.sh" ]; then
-    sh /koolshare/scripts/woltimer_config.sh stop >/dev/null 2>&1
+    /bin/sh /koolshare/scripts/woltimer_config.sh stop >/dev/null 2>&1
 fi
 
 # 删除开机自启软链接与插件文件
